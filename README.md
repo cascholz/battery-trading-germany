@@ -33,12 +33,15 @@ Walk-forward backtest, March to November 2026, same battery for all strategies. 
 
 ## How it works
 
-```
-ENTSO-E forecasts (load, wind, solar) ─┐
-                                       ├─► price forecast ─► battery optimisation ─► bids before 12:00
-Energy-Charts prices (history) ────────┘    (linear model,     (MILP, 15-min periods)        │
-                                             refitted daily)                                  ▼
-                                                                         settlement at actual prices ─► P&L
+```mermaid
+%%{init: {"flowchart": {"curve": "step"}}}%%
+flowchart LR
+    A["ENTSO-E forecasts<br/>load, wind, solar"] --> C["Price forecast<br/>linear model, refitted daily"]
+    B["Day-ahead prices<br/>Energy-Charts history"] --> C
+    C --> D["Battery optimisation<br/>MILP, 15-min periods"]
+    D --> E["Bids committed<br/>before 12:00"]
+    E --> F["Settlement at<br/>actual clearing prices"]
+    F --> G["Profit and live tracker"]
 ```
 
 **Battery model** (`src/battery.py`): 1 MW / 2 MWh, 88% round-trip efficiency, usable range 5 to 95%, degradation cost 20 €/MWh discharged, exchange fee 0.10 €/MWh traded, no simultaneous charging and discharging, and an end-of-day state-of-charge target of 50%. Formulated as a mixed-integer linear program and solved per day.
