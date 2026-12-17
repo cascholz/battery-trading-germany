@@ -7,9 +7,7 @@ This project models a 1 MW / 2 MWh battery trading in the German day-ahead aucti
 ## Live paper trading
 
 <!-- LIVE START -->
-
 **Live paper trading starts with the first settled day.** Bids for the next delivery day are already on record in `live/bids/`.
-
 <!-- LIVE END -->
 
 ## How the day-ahead market works
