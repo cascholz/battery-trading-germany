@@ -1,0 +1,43 @@
+name: Daily paper trading
+
+on:
+  schedule:
+    # 08:15 UTC = 09:15 German winter time / 10:15 summer time, well before the 12:00 auction.
+    - cron: "15 8 * * *"
+  workflow_dispatch:   # adds a "Run workflow" button for manual runs
+
+permissions:
+  contents: write      # allows the job to commit the results
+
+concurrency:
+  group: live-trading
+  cancel-in-progress: false
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-live.txt
+
+      - name: Install packages
+        run: pip install -r requirements-live.txt
+
+      - name: Settle, forecast and bid
+        env:
+          ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
+        run: python -m src.live
+
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add live README.md
+          git commit -m "Live update $(date -u +%Y-%m-%d)" || echo "Nothing new to commit"
+          git push

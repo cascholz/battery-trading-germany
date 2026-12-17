@@ -1,0 +1,10 @@
+# Minimal set of packages for the daily live run on GitHub Actions
+pandas==2.3.3
+numpy==2.2.6
+requests==2.34.2
+matplotlib==3.10.9
+entsoe-py==0.8.1
+pulp==3.3.2
+python-dotenv
+scikit-learn==1.7.2
+holidays==0.107

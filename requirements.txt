@@ -1,0 +1,11 @@
+pandas
+requests
+numpy
+matplotlib
+plotly
+entsoe-py==0.8.1
+pulp==3.3.2
+python-dotenv
+scikit-learn==1.7.2
+holidays==0.107
+jupyter
