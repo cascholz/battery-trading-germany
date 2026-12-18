@@ -102,21 +102,25 @@ def update_history(through: date) -> pd.DataFrame:
 # ---------- 2. settlement ----------
 
 def settle(day: date, history: pd.DataFrame, battery: Battery) -> dict:
-    """Profit of the recorded bids for `day`, plus the two benchmarks, at actual prices."""
-    bids = read_csv_berlin(BIDS / f"{day}.csv")
-    actual = history.loc[str(day), "price_eur_mwh"]
+    """Profit of the recorded bids for `day`, plus the two benchmarks, at actual prices.
 
-    strategy = bids[["charge_mw", "discharge_mw"]].copy()
-    strategy["price_eur_mwh"] = actual.reindex(strategy.index).values
-    strategy = add_money(strategy, battery)
+    If no bids exist for `day` (the pipeline did not run in time), the strategy
+    did not trade: its profit is zero, and the day is recorded as such.
+    """
+    actual = history.loc[str(day), "price_eur_mwh"]
+    path = BIDS / f"{day}.csv"
+
+    if path.exists():
+        bids = read_csv_berlin(path)
+        strategy = bids[["charge_mw", "discharge_mw"]].copy()
+        strategy["price_eur_mwh"] = actual.reindex(strategy.index).values
+        profit_strategy = add_money(strategy, battery)["profit_eur"].sum()
+        mode, bid_time = bids["mode"].iloc[0], bids["created_at"].iloc[0]
+    else:
+        profit_strategy, mode, bid_time = 0.0, "no trade (pipeline did not run)", ""
 
     # Naive benchmark: plan with yesterday's prices at the same clock time.
-    previous = history.loc[str(day - timedelta(days=1)), "price_eur_mwh"]
-    by_clock = pd.Series(previous.values, index=previous.index.strftime("%H:%M"))
-    by_clock = by_clock[~by_clock.index.duplicated()]
-    naive_plan = pd.Series(by_clock.reindex(actual.index.strftime("%H:%M")).ffill().bfill().values,
-                           index=actual.index)
-    naive = optimise_day(naive_plan, battery)
+    naive = optimise_day(naive_prices(history, day), battery)
     naive["price_eur_mwh"] = actual.values
     naive = add_money(naive, battery)
 
@@ -124,22 +128,31 @@ def settle(day: date, history: pd.DataFrame, battery: Battery) -> dict:
 
     return {
         "date": day.isoformat(),
-        "forecast": bids["mode"].iloc[0],
-        "bid_time": bids["created_at"].iloc[0],
-        "profit_strategy": round(strategy["profit_eur"].sum(), 2),
+        "forecast": mode,
+        "bid_time": bid_time,
+        "profit_strategy": round(profit_strategy, 2),
         "profit_naive": round(naive["profit_eur"].sum(), 2),
         "profit_perfect": round(perfect["profit_eur"].sum(), 2),
     }
 
 
 def settle_open_days(history: pd.DataFrame, battery: Battery) -> pd.DataFrame:
+    """Settle every delivery day since the first bids whose prices are known.
+
+    Days without bids in between are settled too, as "no trade", so that a
+    pipeline failure shows up in the record instead of silently disappearing.
+    """
     ledger = pd.read_csv(LEDGER) if LEDGER.exists() else pd.DataFrame(columns=["date"])
+    bid_days = sorted(date.fromisoformat(p.stem) for p in BIDS.glob("*.csv"))
+    if not bid_days:
+        return ledger
     last_price_day = history["price_eur_mwh"].dropna().index[-1].date()
-    for path in sorted(BIDS.glob("*.csv")):
-        day = date.fromisoformat(path.stem)
-        if day.isoformat() not in set(ledger["date"]) and day <= last_price_day:
+    day = bid_days[0]
+    while day <= last_price_day:
+        if day.isoformat() not in set(ledger["date"]):
             ledger = pd.concat([ledger, pd.DataFrame([settle(day, history, battery)])], ignore_index=True)
             print(f"Settled {day}")
+        day += timedelta(days=1)
     ledger.to_csv(LEDGER, index=False)
     return ledger
 
@@ -217,7 +230,10 @@ def draw_charts(ledger: pd.DataFrame, history: pd.DataFrame) -> None:
     fig.savefig(FIGURES / "cumulative_pnl.png", dpi=150)
     plt.close(fig)
 
-    last = ledger["date"].iloc[-1]
+    traded = [d for d in ledger["date"] if (BIDS / f"{d}.csv").exists()]
+    if not traded:
+        return
+    last = traded[-1]                       # most recent day that actually traded
     bids = read_csv_berlin(BIDS / f"{last}.csv")
     actual = history.loc[last, "price_eur_mwh"]
     hours = bids.index.hour + bids.index.minute / 60
@@ -226,7 +242,8 @@ def draw_charts(ledger: pd.DataFrame, history: pd.DataFrame) -> None:
     axes[0].step(hours, actual.reindex(bids.index), where="post", color="black", label="actual clearing price")
     axes[0].set_ylabel("EUR/MWh")
     axes[0].legend()
-    axes[0].set_title(f"Latest settled day, {last}: profit {ledger['profit_strategy'].iloc[-1]:.0f} EUR")
+    profit = ledger.loc[ledger["date"] == last, "profit_strategy"].iloc[0]
+    axes[0].set_title(f"Latest traded day, {last}: profit {profit:.0f} EUR")
     net = bids["discharge_mw"] - bids["charge_mw"]
     axes[1].bar(hours, net, width=0.25, align="edge", color=["tab:green" if v > 0 else "tab:red" for v in net])
     axes[1].axhline(0, color="black", linewidth=0.8)
@@ -244,21 +261,21 @@ def live_section(ledger: pd.DataFrame, now: datetime) -> str:
     if ledger.empty:
         return ("**Live paper trading starts with the first settled day.** "
                 "Bids for the next delivery day are already on record in `live/bids/`.")
-    total = ledger[["profit_strategy", "profit_naive", "profit_perfect"]].sum()
-    capture = total["profit_strategy"] / total["profit_perfect"]
-    capture_naive = total["profit_naive"] / total["profit_perfect"]
+    # Strategy quality is judged on the days the pipeline actually traded;
+    # days it did not run are counted separately as uptime.
+    traded = ledger[~ledger["forecast"].str.startswith("no trade")]
+    capture = traded["profit_strategy"].sum() / traded["profit_perfect"].sum()
     last7 = ledger.tail(7).iloc[::-1]
     rows = "\n".join(
         f"| {r.date} | {r.profit_strategy:,.0f} | {r.profit_naive:,.0f} | {r.profit_perfect:,.0f} | {r.forecast} |"
         for r in last7.itertuples()
     )
-    return f"""**Live since {ledger['date'].iloc[0]}** · {len(ledger)} trading days · \
-cumulative profit **€{total['profit_strategy']:,.0f}** · capture rate **{capture:.0%}** \
-(naive benchmark {capture_naive:.0%})
+    return f"""**Live since {ledger['date'].iloc[0]}** · capture rate **{capture:.0%}** on {len(traded)} traded days \
+· pipeline uptime {len(traded)}/{len(ledger)} days
 
 ![Cumulative profit](live/figures/cumulative_pnl.png)
 
-![Latest settled day](live/figures/latest_day.png)
+![Latest traded day](live/figures/latest_day.png)
 
 | Delivery day | Strategy (EUR) | Naive (EUR) | Perfect foresight (EUR) | Forecast used |
 |---|---|---|---|---|

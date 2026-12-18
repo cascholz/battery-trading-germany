@@ -2,8 +2,13 @@ name: Daily paper trading
 
 on:
   schedule:
-    # 08:15 UTC = 09:15 German winter time / 10:15 summer time, well before the 12:00 auction.
-    - cron: "15 8 * * *"
+    # Two triggers at unusual minutes: GitHub delays or drops scheduled runs at busy times
+    # (e.g. the start of an hour). If the first run already placed tomorrow's bids, the second
+    # one only re-checks and changes nothing.
+    # 07:47 UTC = 08:47 German winter time / 09:47 summer time
+    - cron: "47 7 * * *"
+    # 08:53 UTC = 09:53 German winter time / 10:53 summer time
+    - cron: "53 8 * * *"
   workflow_dispatch:   # adds a "Run workflow" button for manual runs
 
 permissions:
