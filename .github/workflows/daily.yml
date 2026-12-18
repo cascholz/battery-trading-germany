@@ -9,6 +9,9 @@ on:
     - cron: "47 7 * * *"
     # 08:53 UTC = 09:53 German winter time / 10:53 summer time
     - cron: "53 8 * * *"
+    # TEMPORARY test trigger: fires only once today, about 7 minutes after this push, to confirm that
+    # scheduled runs work at all. Remove after the test.
+    - cron: "43 12 18 12 *"
   workflow_dispatch:   # adds a "Run workflow" button for manual runs
 
 permissions:
