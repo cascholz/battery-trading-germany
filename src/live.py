@@ -72,8 +72,10 @@ def fetch_fundamentals(first_day: date, last_day: date) -> pd.DataFrame:
     idx = quarter_hours(first_day, last_day)
     raw = fetch_range(get_client(), idx[0], idx[-1] + pd.Timedelta(minutes=15))
     df = raw.reindex(idx.union(raw.index)).sort_index().ffill(limit=3).reindex(idx)
-    if df[FUNDAMENTALS].isna().any().any():
-        raise NoMatchingDataError("forecasts incomplete")
+    missing = df[FUNDAMENTALS].isna().sum()
+    if missing.any():
+        detail = ", ".join(f"{col}: {n} of {len(df)} quarter-hours missing" for col, n in missing.items() if n)
+        raise NoMatchingDataError(f"forecasts incomplete ({detail})")
     df["residual_load_mw"] = df["load_forecast_mw"] - df[FUNDAMENTALS[1:]].sum(axis=1)
     return df
 
@@ -188,7 +190,8 @@ def place_bids(history: pd.DataFrame, day: date, battery: Battery, now=now_berli
         try:
             forecast = forecast_prices(history, day, fetch_fundamentals(day, day))
             break
-        except NoMatchingDataError:
+        except NoMatchingDataError as reason:
+            print(f"{now():%H:%M} ENTSO-E data for {day} not available: {reason}")
             if now() + timedelta(minutes=RETRY_MINUTES) > deadline:
                 forecast, mode = naive_prices(history, day), "naive fallback"
                 print("Tomorrow's ENTSO-E forecasts not published in time: using naive fallback")
@@ -207,6 +210,39 @@ def place_bids(history: pd.DataFrame, day: date, battery: Battery, now=now_berli
     })
     bids.to_csv(BIDS / f"{day}.csv")
     print(f"Bids for {day} saved ({mode})")
+
+
+# ---------- data availability log ----------
+
+AVAILABILITY = LIVE / "data_availability.csv"
+
+
+def log_availability(day: date, now=now_berlin) -> None:
+    """Record which ENTSO-E forecasts for `day` are published at this moment.
+
+    One row per run, so that over time the log shows when the forecasts are
+    typically available, and whether they arrive before the auction.
+    Never stops the pipeline: any error is written into the log instead.
+    """
+    idx = quarter_hours(day, day)
+    start, end = idx[0], idx[-1] + pd.Timedelta(minutes=15)
+    row = {"checked_at": now().isoformat(timespec="minutes"), "delivery_day": day.isoformat(),
+           "quarter_hours_in_day": len(idx)}
+    client = get_client()
+    for name, query in [("load", lambda: client.query_load_forecast("DE_LU", start=start, end=end)),
+                        ("wind_and_solar", lambda: client.query_wind_and_solar_forecast("DE_LU", start=start, end=end))]:
+        try:
+            df = query()
+            df = df.to_frame() if isinstance(df, pd.Series) else df
+            for col in df.columns:
+                row[f"{name}:{col}"] = int(df[col].notna().sum())
+        except NoMatchingDataError:
+            row[f"{name}"] = "not published"
+        except Exception as error:  # network problems and the like
+            row[f"{name}"] = f"error: {type(error).__name__}"
+    log = pd.read_csv(AVAILABILITY) if AVAILABILITY.exists() else pd.DataFrame()
+    pd.concat([log, pd.DataFrame([row])], ignore_index=True).to_csv(AVAILABILITY, index=False)
+    print(f"Availability of ENTSO-E forecasts for {day}: {row}")
 
 
 # ---------- 4. report ----------
@@ -303,6 +339,7 @@ def main(now=now_berlin) -> None:
 
     history = update_history(through=today)
     ledger = settle_open_days(history, battery)
+    log_availability(tomorrow, now)
 
     if (BIDS / f"{tomorrow}.csv").exists():
         print(f"Bids for {tomorrow} already on record")

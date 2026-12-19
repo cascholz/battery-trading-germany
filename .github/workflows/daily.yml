@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # always the latest state, not the state when the run was triggered
 
       - uses: actions/setup-python@v5
         with:
@@ -40,7 +42,7 @@ jobs:
       - name: Settle, forecast and bid
         env:
           ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
-        run: python -m src.live
+        run: python -u -m src.live   # -u: show log lines immediately, not only at the end
 
       - name: Commit results
         run: |
@@ -48,4 +50,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add live README.md
           git commit -m "Live update $(date -u +%Y-%m-%d)" || echo "Nothing new to commit"
+          git pull --rebase origin main   # safety net in case another run pushed in the meantime
           git push
