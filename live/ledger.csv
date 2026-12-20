@@ -1,1 +1,2 @@
-date
+date,forecast,bid_time,profit_strategy,profit_naive,profit_perfect
+2026-12-20,naive fallback,2026-12-19T11:24:24+01:00,22.79,22.79,37.85

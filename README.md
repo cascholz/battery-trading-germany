@@ -7,7 +7,17 @@ This project models a 1 MW / 2 MWh battery trading in the German day-ahead aucti
 ## Live paper trading
 
 <!-- LIVE START -->
-**Live paper trading starts with the first settled day.** Bids for the next delivery day are already on record in `live/bids/`.
+**Live since 2026-12-20** · capture rate **60%** on 1 traded days · pipeline uptime 1/1 days
+
+![Cumulative profit](live/figures/cumulative_pnl.png)
+
+![Latest traded day](live/figures/latest_day.png)
+
+| Delivery day | Strategy (EUR) | Naive (EUR) | Perfect foresight (EUR) | Forecast used |
+|---|---|---|---|---|
+| 2026-12-20 | 23 | 23 | 38 | naive fallback |
+
+<sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, then settled at actual clearing prices. Last update: 2026-12-20 11:25 (German time).</sub>
 <!-- LIVE END -->
 
 ## How the day-ahead market works
