@@ -32,12 +32,13 @@ A battery earns from the **spread**: it charges when power is cheap and discharg
 
 Walk-forward backtest, March to November 2026, same battery for all strategies. **Capture rate** = profit as a share of what perfect foresight would have earned.
 
-| Forecast                                      | Capture rate |
-| --------------------------------------------- | ------------ |
-| Perfect foresight (upper bound)               | 100%         |
-| **Linear model on residual load** (used live) | **89%**      |
-| Naive: same as yesterday                      | 80%          |
-| Naive: same as last week                      | 81%          |
+| Forecast                                                                  | Capture rate |
+| ------------------------------------------------------------------------- | ------------ |
+| Perfect foresight (upper bound)                                           | 100%         |
+| **Linear model, own weather-based wind and solar forecast** (used live)   | **88%**      |
+| Linear model, grid operators' wind and solar forecast (published too late) | 89%          |
+| Naive: same as yesterday                                                  | 80%          |
+| Naive: same as last week                                                  | 81%          |
 
 ![Forecast vs actual](figures/04_forecast_week.png)
 
@@ -48,7 +49,9 @@ Walk-forward backtest, March to November 2026, same battery for all strategies. 
 ```mermaid
 %%{init: {"flowchart": {"curve": "step"}}}%%
 flowchart LR
-    A["ENTSO-E forecasts<br/>load, wind, solar"] --> C["Price forecast<br/>linear model, refitted daily"]
+    W["Weather forecast<br/>ECMWF via Open-Meteo"] --> R["Wind and solar forecast<br/>power curves, refitted daily"]
+    R --> C["Price forecast<br/>linear model, refitted daily"]
+    A["Load forecast<br/>ENTSO-E"] --> C
     B["Day-ahead prices<br/>Energy-Charts history"] --> C
     C --> D["Battery optimisation<br/>MILP, 15-min periods"]
     D --> E["Bids committed<br/>before 12:00"]
@@ -58,16 +61,18 @@ flowchart LR
 
 **Battery model** (`src/battery.py`): 1 MW / 2 MWh, 88% round-trip efficiency, usable range 5 to 95%, degradation cost 20 €/MWh discharged, exchange fee 0.10 €/MWh traded, no simultaneous charging and discharging, and an end-of-day state-of-charge target of 50%. Formulated as a mixed-integer linear program and solved per day.
 
-**Price forecast** (`src/price_model.py`): linear regression on the residual load forecast, yesterday's prices, weekend and hour of day, refitted every day on all past data.
+**Wind and solar forecast** (`src/generation_model.py`): the grid operators' own wind and solar forecasts are published around 18:00, after the auction, so the pipeline makes its own. Forecast wind speeds and solar irradiance at 23 locations (ECMWF weather model, run of 00:00 UTC) go through turbine power curves and a non-negative regression that learns each location's effective capacity ([notebook 06](notebooks/06_weather_forecast.ipynb)).
+
+**Price forecast** (`src/price_model.py`): linear regression on the residual load (ENTSO-E load forecast minus our wind and solar forecast), yesterday's prices, weekend and hour of day, refitted every day on all past data.
 
 ## Repository
 
 | Path                   | Content                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------- |
-| `notebooks/01` to `05` | exploration, battery model, naive forecasts, linear model, gradient boosting comparison |
+| `notebooks/01` to `06` | exploration, battery model, naive forecasts, linear model, gradient boosting comparison, weather-based wind and solar forecast |
 | `src/`                 | data download, battery model, forecasts, live pipeline                                  |
 | `live/`                | live bids, ledger and charts, updated daily by GitHub Actions                           |
 
 ## Data
 
-Day-ahead prices: [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), CC BY 4.0. Load, wind and solar forecasts: [ENTSO-E Transparency Platform](https://transparency.entsoe.eu).
+Day-ahead prices: [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), CC BY 4.0. Load forecasts, wind and solar forecasts and actual generation: [ENTSO-E Transparency Platform](https://transparency.entsoe.eu). Weather forecasts: [Open-Meteo](https://open-meteo.com), CC BY 4.0, from the ECMWF IFS model.

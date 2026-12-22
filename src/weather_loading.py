@@ -67,14 +67,15 @@ GENERATION_COLUMNS = {
 }
 
 
-def fetch_run(delivery_day: date) -> pd.DataFrame:
-    """Weather forecast for one delivery day, from the 00:00 UTC run of the day before.
+def fetch_run(delivery_day: date, run: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Weather forecast for one delivery day, by default from the 00:00 UTC run of the day before.
 
     Returns one row per forecast hour (UTC, covering the delivery day plus two
     hours on each side) and one column per variable and location, named like
-    "wind_speed_100m:ns_borkum".
+    "wind_speed_100m:ns_borkum". Raises RuntimeError if the run is not available.
     """
-    run = pd.Timestamp(delivery_day - timedelta(days=1)).tz_localize("UTC")
+    if run is None:
+        run = pd.Timestamp(delivery_day - timedelta(days=1)).tz_localize("UTC")
     names = list(LOCATIONS)
     params = {
         "latitude": ",".join(str(LOCATIONS[n][0]) for n in names),
@@ -112,6 +113,8 @@ def fetch_run(delivery_day: date) -> pd.DataFrame:
     day_end = pd.Timestamp(delivery_day + timedelta(days=1)).tz_localize(TZ).tz_convert("UTC")
     df = df[(df.index >= day_start - pd.Timedelta(hours=2)) & (df.index <= day_end + pd.Timedelta(hours=2))]
     df.index.name = "valid_time"
+    if df.empty or df.isna().any().any() or df.index.min() > day_start or df.index.max() < day_end:
+        raise RuntimeError(f"Open-Meteo run {run:%Y-%m-%d %H:%M} UTC incomplete for {delivery_day}")
     df.insert(0, "delivery_day", delivery_day.isoformat())
     df.insert(1, "run", run.isoformat())
     return df
@@ -148,6 +151,11 @@ def fetch_generation_month(client, month: pd.Period, country: str = "DE_LU") -> 
     """Actual solar, wind onshore and wind offshore generation for one month, in MW."""
     start = pd.Timestamp(month.start_time, tz=TZ)
     end = pd.Timestamp((month + 1).start_time, tz=TZ)
+    return fetch_generation(client, start, end, country)
+
+
+def fetch_generation(client, start: pd.Timestamp, end: pd.Timestamp, country: str = "DE_LU") -> pd.DataFrame:
+    """Actual solar, wind onshore and wind offshore generation from start (inclusive) to end (exclusive), in MW."""
     df = client.query_generation(country, start=start, end=end, nett=True)
     if isinstance(df.columns, pd.MultiIndex):      # some versions keep an extra header level
         df = df.xs("Actual Aggregated", axis=1, level=-1)

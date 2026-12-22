@@ -10,9 +10,9 @@ main driver of the shape of day-ahead prices.
 
 Note on timing: a real trader can only use what is published before the
 auction closes (about 12:00 the day before). The load forecast is due before
-that; the wind and solar forecasts are due by 18:00 the day before and are
-often, but not always, available earlier. Keep this in mind when judging
-backtest results.
+that; the wind and solar forecasts are due by 18:00 the day before and, as our
+live log showed, typically appear only then, after the auction. That is why
+the live pipeline trades on its own weather-based forecast (notebook 06).
 
 Requires ENTSOE_API_KEY in the .env file at the project root.
 """
@@ -24,6 +24,7 @@ from pathlib import Path
 import pandas as pd
 from dotenv import load_dotenv
 from entsoe import EntsoePandasClient
+from entsoe.exceptions import NoMatchingDataError
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "data" / "raw"
@@ -51,7 +52,10 @@ def fetch_range(client: EntsoePandasClient, start: pd.Timestamp, end: pd.Timesta
                 country: str = "DE_LU") -> pd.DataFrame:
     """Load, wind and solar day-ahead forecasts from start (inclusive) to end (exclusive), in MW."""
     load = client.query_load_forecast(country, start=start, end=end)
-    renewables = client.query_wind_and_solar_forecast(country, start=start, end=end)
+    try:
+        renewables = client.query_wind_and_solar_forecast(country, start=start, end=end)
+    except NoMatchingDataError:     # published later than the load forecast (evening before delivery)
+        renewables = pd.DataFrame(index=load.index)
 
     if isinstance(load, pd.Series):  # some library versions return a Series
         load = load.to_frame("Forecasted Load")

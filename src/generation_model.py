@@ -79,7 +79,7 @@ def walk_forward_generation(features: pd.DataFrame, actuals: pd.DataFrame, first
     auction on d-1 the actual generation of d-1 is not complete yet.
     Returns the forecasts (MW) and the last fitted models.
     """
-    data = features.join(actuals, how="inner")
+    data = features.join(actuals)          # days without actuals yet (e.g. tomorrow) can still be predicted
     days = pd.Series(data.index.date, index=data.index)
     test_days = sorted(d for d in days.unique() if d >= first_day)
 

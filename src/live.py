@@ -2,14 +2,17 @@
 
 Run once per morning (GitHub Actions does this automatically):
 
-1. Update the market history with yesterday's and today's data.
+1. Update the histories: prices and load forecasts, weather forecasts, and
+   actual wind and solar generation.
 2. Settle every past day that has bids: compute the profit at the actual
    clearing prices, plus two benchmarks (naive "yesterday" forecast and
    perfect foresight), and append it to the ledger.
-3. Forecast tomorrow's prices with the linear model, optimise the battery on
-   that forecast and save the resulting bids, timestamped, before the auction
-   closes at 12:00. If ENTSO-E has not published tomorrow's forecasts in time,
-   fall back to the naive forecast and record that.
+3. Forecast tomorrow in two steps, as in notebook 06: wind and solar from
+   this morning's weather forecast (generation model), then prices from the
+   resulting residual load (linear price model). Optimise the battery on the
+   price forecast and save the bids, timestamped, before the auction closes
+   at 12:00. If inputs are missing in time, fall back to the naive forecast
+   and record that.
 4. Redraw the charts and the live section of the README.
 
 All results live in the live/ folder and are committed to the repository, so
@@ -17,6 +20,7 @@ every bid is on record before its outcome is known.
 """
 
 import time
+import traceback
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -32,12 +36,16 @@ from sklearn.linear_model import LinearRegression
 from src.battery import Battery, add_money, optimise_day
 from src.data_loading import fetch_day_ahead_prices
 from src.entsoe_loading import fetch_range, get_client
+from src.generation_model import walk_forward_generation, weather_features
 from src.price_model import build_features
+from src.weather_loading import fetch_generation, fetch_run, read_weather
 
 TZ = "Europe/Berlin"
 ROOT = Path(__file__).resolve().parent.parent
 LIVE = ROOT / "live"
-HISTORY = LIVE / "market_history.csv"
+HISTORY = LIVE / "market_history.csv"            # prices and ENTSO-E forecasts
+WEATHER_HISTORY = LIVE / "weather_history.csv"    # one weather run per delivery day
+GENERATION_HISTORY = LIVE / "generation_history.csv"   # actual wind and solar output
 BIDS = LIVE / "bids"
 LEDGER = LIVE / "ledger.csv"
 FIGURES = LIVE / "figures"
@@ -47,6 +55,7 @@ BID_DEADLINE = (11, 30)      # stop trying to bid after 11:30, half an hour befo
 RETRY_MINUTES = 10           # wait between attempts if tomorrow's forecasts are not yet published
 FUNDAMENTALS = ["load_forecast_mw", "solar_forecast_mw",
                 "wind_onshore_forecast_mw", "wind_offshore_forecast_mw"]
+GENERATION_START = date(2025, 12, 8)   # first day of the generation model's walk-forward, as in notebook 06
 
 
 # ---------- helpers ----------
@@ -68,15 +77,24 @@ def read_csv_berlin(path: Path) -> pd.DataFrame:
 
 
 def fetch_fundamentals(first_day: date, last_day: date) -> pd.DataFrame:
-    """ENTSO-E day-ahead forecasts on the 15-minute grid, with residual load."""
+    """ENTSO-E day-ahead forecasts on the 15-minute grid.
+
+    Only the load forecast is required: it is published before the auction
+    and used for trading. The grid operators' wind and solar forecasts come
+    in the evening, too late to trade on; they are kept as a benchmark when
+    available. Their residual load is stored as residual_load_mw.
+    """
     idx = quarter_hours(first_day, last_day)
-    raw = fetch_range(get_client(), idx[0], idx[-1] + pd.Timedelta(minutes=15))
+    try:
+        raw = fetch_range(get_client(), idx[0], idx[-1] + pd.Timedelta(minutes=15))
+    except NoMatchingDataError:
+        raise NoMatchingDataError("load forecast not published yet")
     df = raw.reindex(idx.union(raw.index)).sort_index().ffill(limit=3).reindex(idx)
-    missing = df[FUNDAMENTALS].isna().sum()
-    if missing.any():
-        detail = ", ".join(f"{col}: {n} of {len(df)} quarter-hours missing" for col, n in missing.items() if n)
-        raise NoMatchingDataError(f"forecasts incomplete ({detail})")
-    df["residual_load_mw"] = df["load_forecast_mw"] - df[FUNDAMENTALS[1:]].sum(axis=1)
+    df = df.reindex(columns=FUNDAMENTALS)
+    missing = df["load_forecast_mw"].isna().sum()
+    if missing:
+        raise NoMatchingDataError(f"load forecast incomplete ({missing} of {len(df)} quarter-hours missing)")
+    df["residual_load_mw"] = df["load_forecast_mw"] - df[FUNDAMENTALS[1:]].sum(axis=1, min_count=3)
     return df
 
 
@@ -99,6 +117,45 @@ def update_history(through: date) -> pd.DataFrame:
             time.sleep(35)  # Energy-Charts allows about 2 requests per minute
     history.round(2).to_csv(HISTORY)
     return history
+
+
+def update_weather_history(through: date) -> pd.DataFrame:
+    """Add the weather run of every missing delivery day up to `through` (00:00 UTC run of the day before)."""
+    weather = read_weather(WEATHER_HISTORY)
+    day = date.fromisoformat(weather["delivery_day"].iloc[-1]) + timedelta(days=1)
+    added = []
+    while day <= through:
+        try:
+            added.append(fetch_run(day))
+        except Exception as error:   # a missing past day only costs one day of training data
+            print(f"Weather for {day} not added: {error}")
+            break
+        day += timedelta(days=1)
+        time.sleep(0.5)
+    if added:
+        weather = pd.concat([weather, *added])
+        weather.to_csv(WEATHER_HISTORY)
+        print(f"Weather history: added {added[0]['delivery_day'].iloc[0]} to {added[-1]['delivery_day'].iloc[0]}")
+    return weather
+
+
+def update_generation_history(through: date) -> pd.DataFrame:
+    """Add actual wind and solar generation up to the end of `through`.
+
+    The last three stored days are fetched again, in case they were incomplete
+    when first downloaded.
+    """
+    generation = read_csv_berlin(GENERATION_HISTORY)
+    first = min(generation.index[-1].date() + timedelta(days=1), through - timedelta(days=2))
+    try:
+        new = fetch_generation(get_client(), pd.Timestamp(first, tz=TZ), pd.Timestamp(through + timedelta(days=1), tz=TZ))
+    except Exception as error:      # stale training data is better than no trading
+        print(f"Actual generation not updated: {error}")
+        return generation
+    generation = pd.concat([generation[generation.index.date < first], new]).sort_index()
+    generation.round(1).to_csv(GENERATION_HISTORY)
+    print(f"Generation history: updated {first} to {through}")
+    return generation
 
 
 # ---------- 2. settlement ----------
@@ -161,6 +218,30 @@ def settle_open_days(history: pd.DataFrame, battery: Battery) -> pd.DataFrame:
 
 # ---------- 3. forecast and bids ----------
 
+def fetch_tomorrow_weather(day: date) -> tuple[pd.DataFrame, str]:
+    """This morning's weather forecast for `day`: the 00:00 UTC run, or the previous run if it is not out yet."""
+    run_00 = pd.Timestamp(day - timedelta(days=1)).tz_localize("UTC")
+    for run in [run_00, run_00 - pd.Timedelta(hours=6)]:
+        try:
+            return fetch_run(day, run), f"weather model (run {run:%H:%M} UTC)"
+        except Exception as error:
+            print(f"Weather run {run:%Y-%m-%d %H:%M} UTC not available: {error}")
+    raise NoMatchingDataError("no recent weather run available")
+
+
+def own_residual_load(history, load, weather, generation) -> pd.Series:
+    """Residual load = ENTSO-E load forecast - our own wind and solar forecast (notebook 06).
+
+    Computed for every day in the history and for tomorrow, walk-forward, so
+    the price model is trained on the same kind of input it trades on.
+    """
+    idx = history.index.union(load.index)
+    features = weather_features(weather, idx)
+    renewables, _ = walk_forward_generation(features, generation, first_day=GENERATION_START)
+    load_all = pd.concat([history["load_forecast_mw"], load["load_forecast_mw"]])
+    return load_all - renewables.sum(axis=1).reindex(idx)
+
+
 def forecast_prices(history: pd.DataFrame, day: date, fundamentals: pd.DataFrame) -> pd.Series:
     """Linear model (notebook 04): fit on all history, predict the quarter-hours of `day`."""
     data = pd.concat([history, fundamentals.assign(price_eur_mwh=float("nan"))])
@@ -180,24 +261,39 @@ def naive_prices(history: pd.DataFrame, day: date) -> pd.Series:
     return pd.Series(by_clock.reindex(idx.strftime("%H:%M")).ffill().bfill().values, index=idx)
 
 
-def place_bids(history: pd.DataFrame, day: date, battery: Battery, now=now_berlin) -> None:
-    """Forecast `day`, optimise the battery and save the bids. Falls back to naive if data is late."""
+def place_bids(history, weather, generation, day: date, battery: Battery, now=now_berlin) -> None:
+    """Forecast `day`, optimise the battery and save the bids. Falls back to naive if inputs are late."""
     bid_day = day - timedelta(days=1)
     deadline = pd.Timestamp(datetime(bid_day.year, bid_day.month, bid_day.day, *BID_DEADLINE)).tz_localize(TZ)
 
-    mode = "linear"
     while True:
         try:
-            forecast = forecast_prices(history, day, fetch_fundamentals(day, day))
+            load = fetch_fundamentals(day, day)
+            weather_day, mode = fetch_tomorrow_weather(day)
             break
-        except NoMatchingDataError as reason:
-            print(f"{now():%H:%M} ENTSO-E data for {day} not available: {reason}")
+        except Exception as reason:     # not yet published, or a network problem: retry
+            print(f"{now():%H:%M} inputs for {day} not available: {reason}")
             if now() + timedelta(minutes=RETRY_MINUTES) > deadline:
-                forecast, mode = naive_prices(history, day), "naive fallback"
-                print("Tomorrow's ENTSO-E forecasts not published in time: using naive fallback")
+                load = None
+                print("Inputs not available in time: using naive fallback")
                 break
-            print(f"Tomorrow's ENTSO-E forecasts not yet published, retrying in {RETRY_MINUTES} min")
+            print(f"Retrying in {RETRY_MINUTES} min")
             time.sleep(RETRY_MINUTES * 60)
+
+    forecast = None
+    if load is not None:
+        try:
+            weather = pd.concat([weather, weather_day])
+            residual = own_residual_load(history, load, weather, generation)
+            own_history = history.assign(residual_load_mw=residual.reindex(history.index))
+            tomorrow = load.assign(residual_load_mw=residual.reindex(load.index))
+            forecast = forecast_prices(own_history, day, tomorrow)
+            weather.to_csv(WEATHER_HISTORY)      # keep the run that was traded on
+        except Exception:
+            traceback.print_exc()
+            print("Forecast failed: using naive fallback")
+    if forecast is None:
+        forecast, mode = naive_prices(history, day), "naive fallback"
 
     schedule = optimise_day(forecast, battery)
     bids = pd.DataFrame({
@@ -210,39 +306,6 @@ def place_bids(history: pd.DataFrame, day: date, battery: Battery, now=now_berli
     })
     bids.to_csv(BIDS / f"{day}.csv")
     print(f"Bids for {day} saved ({mode})")
-
-
-# ---------- data availability log ----------
-
-AVAILABILITY = LIVE / "data_availability.csv"
-
-
-def log_availability(day: date, now=now_berlin) -> None:
-    """Record which ENTSO-E forecasts for `day` are published at this moment.
-
-    One row per run, so that over time the log shows when the forecasts are
-    typically available, and whether they arrive before the auction.
-    Never stops the pipeline: any error is written into the log instead.
-    """
-    idx = quarter_hours(day, day)
-    start, end = idx[0], idx[-1] + pd.Timedelta(minutes=15)
-    row = {"checked_at": now().isoformat(timespec="minutes"), "delivery_day": day.isoformat(),
-           "quarter_hours_in_day": len(idx)}
-    client = get_client()
-    for name, query in [("load", lambda: client.query_load_forecast("DE_LU", start=start, end=end)),
-                        ("wind_and_solar", lambda: client.query_wind_and_solar_forecast("DE_LU", start=start, end=end))]:
-        try:
-            df = query()
-            df = df.to_frame() if isinstance(df, pd.Series) else df
-            for col in df.columns:
-                row[f"{name}:{col}"] = int(df[col].notna().sum())
-        except NoMatchingDataError:
-            row[f"{name}"] = "not published"
-        except Exception as error:  # network problems and the like
-            row[f"{name}"] = f"error: {type(error).__name__}"
-    log = pd.read_csv(AVAILABILITY) if AVAILABILITY.exists() else pd.DataFrame()
-    pd.concat([log, pd.DataFrame([row])], ignore_index=True).to_csv(AVAILABILITY, index=False)
-    print(f"Availability of ENTSO-E forecasts for {day}: {row}")
 
 
 # ---------- 4. report ----------
@@ -338,15 +401,16 @@ def main(now=now_berlin) -> None:
     BIDS.mkdir(parents=True, exist_ok=True)
 
     history = update_history(through=today)
+    weather = update_weather_history(through=today)
+    generation = update_generation_history(through=today - timedelta(days=1))
     ledger = settle_open_days(history, battery)
-    log_availability(tomorrow, now)
 
     if (BIDS / f"{tomorrow}.csv").exists():
         print(f"Bids for {tomorrow} already on record")
     elif (now().hour, now().minute) >= BID_DEADLINE:
         print(f"Too late to bid for {tomorrow} (after {BID_DEADLINE[0]}:{BID_DEADLINE[1]:02d}): no trade")
     else:
-        place_bids(history, tomorrow, battery, now)
+        place_bids(history, weather, generation, tomorrow, battery, now)
 
     if not ledger.empty:
         draw_charts(ledger, history)
