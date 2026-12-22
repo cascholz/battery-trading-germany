@@ -7,7 +7,7 @@ This project models a 1 MW / 2 MWh battery trading in the German day-ahead aucti
 ## Live paper trading
 
 <!-- LIVE START -->
-**Live since 2026-12-20** · capture rate **75%** on 2 traded days · pipeline uptime 2/2 days
+**Live since 2026-12-20** · capture rate **75%** on 2 traded days · pipeline uptime 2/3 days
 
 ![Cumulative profit](live/figures/cumulative_pnl.png)
 
@@ -15,10 +15,11 @@ This project models a 1 MW / 2 MWh battery trading in the German day-ahead aucti
 
 | Delivery day | Strategy (EUR) | Naive (EUR) | Perfect foresight (EUR) | Forecast used |
 |---|---|---|---|---|
+| 2026-12-22 | 0 | 20 | 40 | no trade (pipeline did not run) |
 | 2026-12-21 | 44 | 44 | 51 | naive fallback |
 | 2026-12-20 | 23 | 23 | 38 | naive fallback |
 
-<sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, then settled at actual clearing prices. Last update: 2026-12-21 19:17 (German time).</sub>
+<sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, then settled at actual clearing prices. Last update: 2026-12-22 16:21 (German time).</sub>
 <!-- LIVE END -->
 
 ## How the day-ahead market works
