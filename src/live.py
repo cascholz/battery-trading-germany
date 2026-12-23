@@ -100,6 +100,17 @@ def fetch_fundamentals(first_day: date, last_day: date) -> pd.DataFrame:
 
 # ---------- 1. market history ----------
 
+def fetch_prices(first_day: date, last_day: date) -> pd.Series:
+    """Day-ahead prices from Energy-Charts, with ENTSO-E as a backup source."""
+    try:
+        return fetch_day_ahead_prices(first_day.isoformat(), last_day.isoformat())["price_eur_mwh"]
+    except Exception as error:
+        print(f"Energy-Charts not reachable ({type(error).__name__}): using ENTSO-E prices instead")
+    idx = quarter_hours(first_day, last_day)
+    prices = get_client().query_day_ahead_prices("DE_LU", start=idx[0], end=idx[-1] + pd.Timedelta(minutes=15))
+    return prices[(prices.index >= idx[0]) & (prices.index <= idx[-1])].rename("price_eur_mwh")
+
+
 def update_history(through: date) -> pd.DataFrame:
     """Append any missing days up to `through` (prices and forecasts) to the history file."""
     history = read_csv_berlin(HISTORY)
@@ -107,9 +118,9 @@ def update_history(through: date) -> pd.DataFrame:
     day = first_missing
     while day <= through:
         chunk_end = min(day + timedelta(days=27), through)   # at most four weeks per request
-        prices = fetch_day_ahead_prices(day.isoformat(), chunk_end.isoformat())
+        prices = fetch_prices(day, chunk_end)
         chunk = fetch_fundamentals(day, chunk_end)
-        chunk["price_eur_mwh"] = prices["price_eur_mwh"].reindex(chunk.index)
+        chunk["price_eur_mwh"] = prices.reindex(chunk.index)
         history = pd.concat([history, chunk[history.columns]])
         print(f"History: added {day} to {chunk_end}")
         day = chunk_end + timedelta(days=1)
