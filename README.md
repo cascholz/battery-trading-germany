@@ -7,7 +7,7 @@ This project models a 1 MW / 2 MWh battery trading in the German day-ahead aucti
 ## Live paper trading
 
 <!-- LIVE START -->
-**Live since 2026-12-20** · capture rate **71%** on 5 traded days · pipeline uptime 5/7 days
+**Live since 2026-12-20**, capture rate **71%** on 5 traded days, pipeline uptime 5/7 days
 
 ![Cumulative profit](live/figures/cumulative_pnl.png)
 

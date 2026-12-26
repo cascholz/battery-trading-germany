@@ -380,8 +380,8 @@ def live_section(ledger: pd.DataFrame, now: datetime) -> str:
         f"| {r.date} | {r.profit_strategy:,.0f} | {r.profit_naive:,.0f} | {r.profit_perfect:,.0f} | {r.forecast} |"
         for r in last7.itertuples()
     )
-    return f"""**Live since {ledger['date'].iloc[0]}** · capture rate **{capture:.0%}** on {len(traded)} traded days \
-· pipeline uptime {len(traded)}/{len(ledger)} days
+    return f"""**Live since {ledger['date'].iloc[0]}**, capture rate **{capture:.0%}** on {len(traded)} traded days, \
+pipeline uptime {len(traded)}/{len(ledger)} days
 
 ![Cumulative profit](live/figures/cumulative_pnl.png)
 
