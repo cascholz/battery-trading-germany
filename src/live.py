@@ -328,7 +328,6 @@ def draw_charts(ledger: pd.DataFrame, history: pd.DataFrame) -> None:
     fig, ax = plt.subplots(figsize=(10, 4))
     ax.plot(days, ledger["profit_perfect"].cumsum(), color="grey", linestyle="--", label="perfect foresight (upper bound)")
     ax.plot(days, ledger["profit_strategy"].cumsum(), linewidth=2.5, label="strategy (linear forecast)")
-    ax.plot(days, ledger["profit_naive"].cumsum(), label="benchmark (naive forecast)")
     ax.set_ylabel("Cumulative profit (EUR)")
     ax.set_title("Live paper trading: 1 MW / 2 MWh battery, German day-ahead market")
     locator = mdates.AutoDateLocator()
@@ -377,7 +376,7 @@ def live_section(ledger: pd.DataFrame, now: datetime) -> str:
     capture = traded["profit_strategy"].sum() / traded["profit_perfect"].sum()
     last7 = ledger.tail(7).iloc[::-1]
     rows = "\n".join(
-        f"| {r.date} | {r.profit_strategy:,.0f} | {r.profit_naive:,.0f} | {r.profit_perfect:,.0f} | {r.forecast} |"
+        f"| {r.date} | {r.profit_strategy:,.0f} | {r.profit_perfect:,.0f} | {r.forecast} |"
         for r in last7.itertuples()
     )
     return f"""**Live since {ledger['date'].iloc[0]}**, capture rate **{capture:.0%}** on {len(traded)} traded days, \
@@ -387,8 +386,8 @@ pipeline uptime {len(traded)}/{len(ledger)} days
 
 ![Latest traded day](live/figures/latest_day.png)
 
-| Delivery day | Strategy (EUR) | Naive (EUR) | Perfect foresight (EUR) | Forecast used |
-|---|---|---|---|---|
+| Delivery day | Strategy (EUR) | Perfect foresight (EUR) | Forecast used |
+|---|---|---|---|
 {rows}
 
 <sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, \
