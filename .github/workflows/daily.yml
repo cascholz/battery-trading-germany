@@ -1,18 +1,11 @@
 name: Daily paper trading
 
 on:
-  # Primary trigger: an external scheduler (cron-job.org) starts this workflow through the
-  # GitHub API at 08:47 and 09:53 German time, because GitHub's own schedule proved unreliable.
-  # The schedule below is kept as a free backup.
-  schedule:
-    # Two triggers at unusual minutes: GitHub delays or drops scheduled runs at busy times
-    # (e.g. the start of an hour). If the first run already placed tomorrow's bids, the second
-    # one only re-checks and changes nothing.
-    # 07:47 UTC = 08:47 German winter time / 09:47 summer time
-    - cron: "47 7 * * *"
-    # 08:53 UTC = 09:53 German winter time / 10:53 summer time
-    - cron: "53 8 * * *"
-  workflow_dispatch:   # adds a "Run workflow" button for manual runs
+  # Triggered by an external scheduler (cron-job.org) through the GitHub API at 10:17 and
+  # 11:03 German time, after the ENTSO-E load forecast is out (due by 10:00). GitHub's own
+  # schedule proved unreliable (runs started hours late), so it is not used. If the first run
+  # already placed tomorrow's bids, the second one only settles and changes nothing.
+  workflow_dispatch:   # also adds a "Run workflow" button for manual runs
 
 permissions:
   contents: write      # allows the job to commit the results
