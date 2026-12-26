@@ -4,13 +4,13 @@ These are the grid operators' own forecasts for the next day:
 - load forecast: expected electricity demand
 - wind and solar forecasts: expected generation from wind (onshore, offshore) and solar
 
-From them we compute the residual load = load - wind - solar, the demand that
+From them follows the residual load = load - wind - solar, the demand that
 conventional plants still have to cover. Through the merit order, it is the
 main driver of the shape of day-ahead prices.
 
 Note on timing: a real trader can only use what is published before the
 auction closes (about 12:00 the day before). The load forecast is due before
-that; the wind and solar forecasts are due by 18:00 the day before and, as our
+that; the wind and solar forecasts are due by 18:00 the day before and, as the
 live log showed, typically appear only then, after the auction. That is why
 the live pipeline trades on its own weather-based forecast (notebook 06).
 

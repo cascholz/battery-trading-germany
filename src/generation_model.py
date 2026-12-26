@@ -1,4 +1,4 @@
-"""Our own day-ahead forecast of German wind and solar generation, built from weather forecasts.
+"""Day-ahead forecast of German wind and solar generation, built from weather forecasts.
 
 Physics first, then a regression for the weights:
 - wind: each location's forecast wind speed goes through a turbine power curve,

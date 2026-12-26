@@ -67,7 +67,7 @@ flowchart LR
 
 **Wind and solar forecast** (`src/generation_model.py`): the grid operators' own wind and solar forecasts are published around 18:00, after the auction, so the pipeline makes its own. Forecast wind speeds and solar irradiance at 23 locations (ECMWF weather model, run of 00:00 UTC) go through turbine power curves and a non-negative regression that learns each location's effective capacity ([notebook 06](notebooks/06_weather_forecast.ipynb)).
 
-**Price forecast** (`src/price_model.py`): linear regression on the residual load (ENTSO-E load forecast minus our wind and solar forecast), yesterday's prices, weekend and hour of day, refitted every day on all past data.
+**Price forecast** (`src/price_model.py`): linear regression on the residual load (ENTSO-E load forecast minus the weather-based wind and solar forecast), yesterday's prices, weekend and hour of day, refitted every day on all past data.
 
 ## Repository
 

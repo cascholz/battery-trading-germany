@@ -1,9 +1,9 @@
 """Download weather forecasts (Open-Meteo) and actual wind and solar generation (ENTSO-E).
 
-Weather forecasts are the inputs of our own wind and solar forecast, actual
+Weather forecasts are the inputs of the weather-based wind and solar forecast, actual
 generation is what that forecast is trained and judged against.
 
-Which weather forecast: for delivery day D we use the run of the ECMWF IFS
+Which weather forecast: for delivery day D the forecast uses the run of the ECMWF IFS
 HRES model (9 km) started at 00:00 UTC on day D-1. That run is out early on
 the morning of D-1, before the noon auction, so the backtest only uses
 information a trader really had. Open-Meteo's Single Runs API serves these

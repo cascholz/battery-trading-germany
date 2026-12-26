@@ -241,7 +241,7 @@ def fetch_tomorrow_weather(day: date) -> tuple[pd.DataFrame, str]:
 
 
 def own_residual_load(history, load, weather, generation) -> pd.Series:
-    """Residual load = ENTSO-E load forecast - our own wind and solar forecast (notebook 06).
+    """Residual load = ENTSO-E load forecast - weather-based wind and solar forecast (notebook 06).
 
     Computed for every day in the history and for tomorrow, walk-forward, so
     the price model is trained on the same kind of input it trades on.

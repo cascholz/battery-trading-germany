@@ -1,6 +1,6 @@
 """Simple price forecasts used as baselines.
 
-A naive forecast assumes tomorrow looks like a day we have already seen:
+A naive forecast assumes tomorrow looks like a day that has already been observed:
 - "yesterday": each quarter-hour gets the price of the same quarter-hour one day earlier.
 - "last week": the same quarter-hour on the same weekday one week earlier.
 
