@@ -5,3 +5,4 @@ date,forecast,bid_time,profit_strategy,profit_naive,profit_perfect
 2026-12-23,no trade (pipeline did not run),,0.0,14.9,94.46
 2026-12-24,weather model (run 00:00 UTC),2026-12-23T10:26:38+01:00,68.25,-104.86,104.0
 2026-12-25,weather model (run 00:00 UTC),2026-12-24T10:05:34+01:00,10.01,9.67,19.48
+2026-12-26,weather model (run 00:00 UTC),2026-12-25T10:04:48+01:00,57.55,-12.18,72.04
