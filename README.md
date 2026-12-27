@@ -23,7 +23,7 @@ This project models a 1 MW / 2 MWh battery trading in the German day-ahead aucti
 | 2026-12-22 | 0 | 40 | no trade (pipeline did not run) |
 | 2026-12-21 | 44 | 51 | naive fallback |
 
-<sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, then settled at actual clearing prices. Last update: 2026-12-27 10:20 (German time).</sub>
+<sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, then settled at actual clearing prices. Last update: 2026-12-27 11:04 (German time).</sub>
 <!-- LIVE END -->
 
 ## How the day-ahead market works
