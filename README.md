@@ -23,7 +23,7 @@ This project models a 1 MW / 2 MWh battery trading in the German day-ahead aucti
 | 2026-12-26 | 58 | 72 | weather model (run 00:00 UTC) |
 | 2026-12-25 | 10 | 19 | weather model (run 00:00 UTC) |
 
-<sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, then settled at actual clearing prices. Last update: 2026-12-31 11:22 (German time).</sub>
+<sub>Paper trading of a simulated battery: bids are generated and committed before the 12:00 auction closes, then settled at actual clearing prices. Last update: 2026-12-31 11:23 (German time).</sub>
 <!-- LIVE END -->
 
 ## How the day-ahead market works
