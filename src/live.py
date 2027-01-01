@@ -119,7 +119,14 @@ def update_history(through: date) -> pd.DataFrame:
     while day <= through:
         chunk_end = min(day + timedelta(days=27), through)   # at most four weeks per request
         prices = fetch_prices(day, chunk_end)
-        chunk = fetch_fundamentals(day, chunk_end)
+        try:
+            chunk = fetch_fundamentals(day, chunk_end)
+        except NoMatchingDataError as reason:
+            # The forecasts for past days only serve as training data: a gap costs
+            # a few training rows, so it must not stop settlement and bidding.
+            print(f"ENTSO-E forecasts for {day} to {chunk_end} missing ({reason}): stored as gaps")
+            chunk = pd.DataFrame(index=quarter_hours(day, chunk_end), columns=FUNDAMENTALS + ["residual_load_mw"],
+                                 dtype=float)
         chunk["price_eur_mwh"] = prices.reindex(chunk.index)
         history = pd.concat([history, chunk[history.columns]])
         print(f"History: added {day} to {chunk_end}")
