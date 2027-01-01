@@ -160,19 +160,22 @@ def update_weather_history(through: date) -> pd.DataFrame:
 def update_generation_history(through: date) -> pd.DataFrame:
     """Add actual wind and solar generation up to the end of `through`.
 
-    The last three stored days are fetched again, in case they were incomplete
-    when first downloaded.
+    Only quarter-hours with all three types published are stored, so gaps at
+    ENTSO-E stay gaps and are filled by a later run. The last three stored days
+    are fetched again, in case they were incomplete when first downloaded.
     """
     generation = read_csv_berlin(GENERATION_HISTORY)
-    first = min(generation.index[-1].date() + timedelta(days=1), through - timedelta(days=2))
+    first = min(generation.index[-1].date(), through - timedelta(days=2))   # last stored day may be partial
     try:
         new = fetch_generation(get_client(), pd.Timestamp(first, tz=TZ), pd.Timestamp(through + timedelta(days=1), tz=TZ))
     except Exception as error:      # stale training data is better than no trading
         print(f"Actual generation not updated: {error}")
         return generation
+    new = new.dropna()
     generation = pd.concat([generation[generation.index.date < first], new]).sort_index()
     generation.round(1).to_csv(GENERATION_HISTORY)
-    print(f"Generation history: updated {first} to {through}")
+    last = generation.index[-1].date()
+    print(f"Generation history: complete up to {last}" + (f" (ENTSO-E has not published {last + timedelta(days=1)} onwards yet)" if last < through else ""))
     return generation
 
 

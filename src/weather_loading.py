@@ -156,10 +156,11 @@ def fetch_generation_month(client, month: pd.Period, country: str = "DE_LU") -> 
 
 def fetch_generation(client, start: pd.Timestamp, end: pd.Timestamp, country: str = "DE_LU") -> pd.DataFrame:
     """Actual solar, wind onshore and wind offshore generation from start (inclusive) to end (exclusive), in MW."""
-    df = client.query_generation(country, start=start, end=end, nett=True)
-    if isinstance(df.columns, pd.MultiIndex):      # some versions keep an extra header level
+    df = client.query_generation(country, start=start, end=end)
+    if isinstance(df.columns, pd.MultiIndex):      # (type, "Actual Aggregated" / "Actual Consumption")
         df = df.xs("Actual Aggregated", axis=1, level=-1)
-    df = df[list(GENERATION_COLUMNS)].rename(columns=GENERATION_COLUMNS)
+    # A type ENTSO-E has not published yet stays missing (NaN), never zero.
+    df = df.reindex(columns=list(GENERATION_COLUMNS)).rename(columns=GENERATION_COLUMNS)
     df.index = df.index.tz_convert(TZ)
     df.index.name = "period_start"
     return df[(df.index >= start) & (df.index < end)]
