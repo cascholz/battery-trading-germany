@@ -12,3 +12,4 @@ date,forecast,bid_time,profit_strategy,profit_naive,profit_perfect
 2026-12-30,weather model (run 00:00 UTC),2026-12-29T10:20:57+01:00,126.15,131.98,135.94
 2026-12-31,weather model (run 00:00 UTC),2026-12-30T10:21:14+01:00,16.28,14.79,39.15
 2027-01-01,naive fallback,2026-12-31T11:22:04+01:00,-95.26,-95.25,101.15
+2027-01-02,naive fallback,2027-01-01T11:47:19+01:00,-17.78,-17.78,68.83
